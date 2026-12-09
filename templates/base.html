@@ -11,6 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/css/bootstrap.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/estilos.css') }}">
+<link rel="manifest" href="/static/manifest.json">
 </head>
 <body class="{% if session.get('usuario') %}app-bg{% else %}login-bg{% endif %}">
 <nav class="navbar navbar-expand-lg navbar-dark navbar-belleza">
@@ -29,7 +30,7 @@
         <li class="nav-item"><a class="nav-link" href="{{ url_for('registro_clientes') }}">Clientes</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('registro_ventas') }}">Ventas</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('ayuda') }}">Ayuda</a></li>
-        <li class="nav-item ms-lg-2"><form method="post" action="{{ url_for('salir') }}"><button class="btn btn-sm btn-outline-light rounded-pill px-3" type="submit">Cerrar sesión</button></form></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('escaner') }}">Escáner</a></li><li class="nav-item"><a class="nav-link" href="{{ url_for('tablero') }}">Tablero</a></li><li class="nav-item ms-lg-2"><form method="post" action="{{ url_for('salir') }}"><button class="btn btn-sm btn-outline-light rounded-pill px-3" type="submit">Cerrar sesión</button></form></li>
       {% endif %}
       </ul>
     </div>
@@ -59,5 +60,5 @@
 </main>
 {% endif %}
 <script src="{{ url_for('static', filename='bootstrap/js/bootstrap.bundle.min.js') }}"></script>
-</body>
+<script>if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(console.error);</script></body>
 </html>

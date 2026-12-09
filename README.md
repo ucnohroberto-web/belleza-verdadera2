@@ -82,9 +82,18 @@ Agrega `--vencimiento` para esperar 5 minutos y comprobar la liberación. La pru
 - Variable opcional `ZONA_HORARIA` (por defecto `America/Mexico_City`) para la hora del comprobante.
 
 ## Para el docente (completar antes de entregar)
-- **Integrantes:** _uc noh jesus roberto
-martinez trejo heidy sherlim_
+## Integrantes
+- Uc Noh Jesús Roberto
+- Martínez Trejo Heidy Sherlim
+## Enlace de Render
+https://belleza-verdadera2.onrender.com
 - **Problema que resuelve:** control de inventario y ventas de una tienda de cuidado de la piel, evitando vender dos veces la misma unidad.
 - **Elemento reservado:** unidades de un producto · **Duración:** 5 minutos · **QR:** abre la ficha del producto / comprobante
-- **Enlace de Render:** _https://belleza-verdadera2.onrender.com_
 - **Capturas:** _agrega aquí las capturas principales_
+
+## SmartPass 360
+Los nuevos registros de venta generan un pase de 48 horas. Abrir comprobante y seleccionar pase digital. El escáner requiere sesión y acepta folio, token o enlace. El tablero permite cancelar el pase sin devolver inventario; cancelar la venta devuelve inventario si no se ha utilizado. Los registros anteriores conservan su comprobante original. PWA requiere HTTPS; cámara depende de BarcodeDetector, con entrada manual alternativa.
+
+Rutas: `/pase/<token>`, `/escaner`, `POST /api/pases/validar`, `/api/pases/<token>`, `/tablero`, `/sw.js`.
+
+Git: conservar origin y crear rama smartpass-360 desde reserva-temporal. Render: `pip install -r requirements.txt`, `gunicorn app:app`, variables MONGO_URI, SECRET_KEY, ADMIN_USER, ADMIN_PASSWORD.

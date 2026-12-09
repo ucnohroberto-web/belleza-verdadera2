@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/css/bootstrap.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/estilos.css') }}">
+<link rel="manifest" href="/static/manifest.json">
 </head>
 <body>
 {# Página pública (se abre desde el QR): sin menú de administración ni datos privados. #}
@@ -24,5 +25,5 @@
   {% block cuerpo %}{% endblock %}
 </main>
 <footer class="container py-4 footer-belleza text-center small">Belleza Verdadera · Información consultada en tiempo real</footer>
-</body>
+<script>if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(console.error);</script></body>
 </html>

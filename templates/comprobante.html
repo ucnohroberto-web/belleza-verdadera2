@@ -16,7 +16,7 @@
   </table></div>
   {% if v.estado != 'Completada' %}<div class="alert alert-light small">Esta compra fue cancelada y las existencias se devolvieron al inventario.</div>{% endif %}
 
-  <div class="text-center border-top pt-4">
+  {% if v.qr_token %}<a class="btn btn-primary mb-3" href="{{ url_for('pase', token=v.qr_token) }}">Abrir pase digital de recogida</a>{% endif %}<div class="text-center border-top pt-4">
     {% if qr_listo %}
       <img src="{{ url_for('comprobante_qr', id=v._id) }}" width="200" height="200" alt="Código QR del comprobante {{ folio }}">
       <div><a class="btn btn-outline-secondary btn-sm mt-2" href="{{ url_for('comprobante_qr', id=v._id) }}" download="qr-{{ folio }}.png">Descargar QR</a></div>

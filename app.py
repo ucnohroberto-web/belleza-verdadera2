@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 from urllib.parse import urlparse
 
+from smartpass import campos_pase, actualizar_vencidos, validar
 from bson import ObjectId
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, send_file, session, url_for
 from pymongo import MongoClient, ReturnDocument
@@ -204,6 +205,8 @@ def confirmar_apartado(reserva_id, cliente_doc, usuario):
             "items": items, "total": total, "estado": "Completada", "origen": "apartado",
             "creado": ahora_utc(), "usuario": usuario,
         }
+        venta["_id"] = ObjectId()
+        venta.update(campos_pase(venta["_id"], ahora_utc()))
         resultado = ventas.insert_one(venta, session=mongo_session)
         reservas.delete_many({"_id": {"$in": [r["_id"] for r in activas]}}, session=mongo_session)
         return resultado.inserted_id
@@ -633,6 +636,8 @@ def registro_ventas():
             descontados.append((item["producto_id"], item["cantidad"]))
         total = round(sum(x["subtotal"] for x in seleccion), 2)
         doc = {"cliente_id": str(cliente_doc["_id"]) if cliente_doc else "", "cliente_nombre": cliente_doc.get("nombre", "Venta sin cliente") if cliente_doc else "Venta sin cliente", "items": seleccion, "total": total, "estado": "Completada", "creado": datetime.utcnow(), "usuario": session.get("usuario", "")}
+        doc["_id"] = ObjectId()
+        doc.update(campos_pase(doc["_id"], ahora_utc()))
         try: ventas.insert_one(doc)
         except Exception:
             for pid, qty in descontados: productos.update_one({"_id": ObjectId(pid)}, {"$inc": {"stock": qty}})
@@ -656,12 +661,14 @@ def cancelar_venta(id):
     if not venta: abort(404, description="Venta no encontrada.")
     if venta.get("estado") != "Completada":
         flash("Esta venta ya estaba cancelada.", "info"); return redirect(url_for("registro_ventas"))
-    resultado = ventas.update_one({"_id": venta["_id"], "estado": "Completada"}, {"$set": {"estado": "Cancelada", "cancelada": datetime.utcnow(), "cancelada_por": session.get("usuario", "")}})
+    resultado = ventas.update_one({"_id": venta["_id"], "estado": "Completada", "estado_pase": {"$ne": "UTILIZADO"}}, {"$set": {"estado": "Cancelada", "estado_pase": "CANCELADO", "cancelada": datetime.utcnow(), "cancelada_por": session.get("usuario", "")}})
     if resultado.modified_count:
         for item in venta.get("items", []):
             if ObjectId.is_valid(item.get("producto_id", "")):
                 productos.update_one({"_id": ObjectId(item["producto_id"])}, {"$inc": {"stock": int(item.get("cantidad", 0))}})
         flash("Venta cancelada. Se conservó en el historial y se devolvieron las existencias.", "success")
+    else:
+        flash("No se puede cancelar una venta cuyo pase ya fue utilizado.", "warning")
     return redirect(url_for("registro_ventas"))
 
 
@@ -714,9 +721,80 @@ def error_peticion(error):
 @app.before_request
 def inicializar_usuario():
     if not app.config.get("_admin_ready"):
+        ventas.create_index("qr_token", unique=True, sparse=True)
+        ventas.create_index("folio_publico", unique=True, sparse=True)
+        ventas.create_index([("estado_pase", 1), ("pase_vence_en", 1)])
         preparar_admin()
         preparar_reservas()  # campos iniciales, colección reservas e índices
         app.config["_admin_ready"] = True
+
+
+@app.context_processor
+def contexto_csrf():
+    def csrf_token():
+        if '_smartpass_csrf' not in session:
+            session['_smartpass_csrf'] = secrets.token_urlsafe(32)
+        return session['_smartpass_csrf']
+    return {'csrf_token': csrf_token}
+
+def comprobar_csrf():
+    esperado = session.get('_smartpass_csrf', '')
+    if not esperado or not secrets.compare_digest(esperado, request.form.get('_csrf', '')):
+        abort(403)
+
+@app.get('/pase/<token>')
+def pase(token):
+    actualizar_vencidos(ventas)
+    o = ventas.find_one({'qr_token': token, 'estado_pase': {'$exists': True}})
+    if not o: abort(404)
+    return render_template('pase.html', o=o), 200, {'Cache-Control':'no-store'}
+
+@app.get('/pase/<token>/qr.png')
+def pase_qr(token):
+    if not ventas.find_one({'qr_token':token, 'estado_pase': {'$exists': True}}): abort(404)
+    return respuesta_qr(url_publica('pase', token=token))
+
+@app.get('/escaner')
+@login_requerido
+def escaner():
+    return render_template('escaner.html')
+
+@app.post('/api/pases/validar')
+@login_requerido
+def validar_pase():
+    comprobar_csrf()
+    data, code = validar(ventas, request.form.get('valor',''), session['usuario'])
+    return jsonify(data), code
+
+@app.get('/api/pases/<token>')
+def estado_pase(token):
+    actualizar_vencidos(ventas)
+    o=ventas.find_one({'qr_token':token, 'estado_pase': {'$exists': True}})
+    if not o: return jsonify(estado='NO ENCONTRADO'),404
+    return jsonify(estado=o['estado_pase']),200,{'Cache-Control':'no-store'}
+
+@app.get('/tablero')
+@login_requerido
+def tablero():
+    actualizar_vencidos(ventas)
+    estados={e:ventas.count_documents({'estado_pase':e}) for e in ('ACTIVO','UTILIZADO','VENCIDO','CANCELADO')}
+    top=list(ventas.aggregate([{'$match':{'estado_pase':{'$exists':True}}},{'$unwind':'$items'},{'$group':{'_id':'$items.nombre','cantidad':{'$sum':'$items.cantidad'}}},{'$sort':{'cantidad':-1}},{'$limit':1}]))
+    recientes=list(ventas.find({'validado_en':{'$exists':True}}).sort('validado_en',-1).limit(10))
+    return render_template('tablero.html', estados=estados,total=sum(estados.values()),top=top,recientes=recientes,activos=list(ventas.find({'estado_pase':'ACTIVO'}).limit(50)))
+
+@app.post('/admin/pase/<id>/cancelar')
+@login_requerido
+def cancelar_pase(id):
+    comprobar_csrf()
+    actualizar_vencidos(ventas)
+    if not ObjectId.is_valid(id): abort(404)
+    ventas.update_one({'_id':ObjectId(id),'estado_pase':'ACTIVO'},{'$set':{'estado_pase':'CANCELADO'}})
+    return redirect(url_for('tablero'))
+
+@app.get('/sw.js')
+def service_worker():
+    return app.send_static_file('sw.js'),200,{'Service-Worker-Allowed':'/','Cache-Control':'no-cache'}
+
 
 
 if __name__ == "__main__":
